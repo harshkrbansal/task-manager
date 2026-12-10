@@ -1,8 +1,10 @@
-import os
-import tempfile
 import csv
 import io
 import json
+import os
+import re
+import subprocess
+import tempfile
 import socket
 import sqlite3
 import sys
@@ -21,12 +23,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-if sys.stdout is None:  # --noconsole build has no console
-    sys.stdout = open(os.devnull, "w")
-if sys.stderr is None:
-    sys.stderr = open(os.devnull, "w")
-os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
-os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+import voice
 
 FROZEN = getattr(sys, "frozen", False)
 BASE = Path(sys._MEIPASS) if FROZEN else Path(__file__).parent  # bundled files
@@ -55,6 +52,9 @@ def init():
             fired TEXT DEFAULT '[]', snooze_until TEXT,
             repeat TEXT DEFAULT '', created TEXT)""")
         c.execute("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)")
+        c.execute("""CREATE TABLE IF NOT EXISTS points(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, section TEXT NOT NULL,
+            day TEXT NOT NULL, text TEXT NOT NULL, done INTEGER DEFAULT 0, done_on TEXT, created TEXT)""")
         c.execute("""CREATE TABLE IF NOT EXISTS plan_items(
             id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, day TEXT NOT NULL,
             text TEXT NOT NULL, done INTEGER DEFAULT 0, done_on TEXT, orig_day TEXT,
@@ -551,6 +551,165 @@ def delete_plan(iid: int):
     return {"ok": True}
 
 
+class PlanEdit(BaseModel):
+    day: Optional[str] = None
+    text: Optional[str] = None
+
+
+@app.put("/api/plan/{iid}")
+def edit_plan(iid: int, h: PlanEdit):
+    with db() as c:
+        r = c.execute("SELECT * FROM plan_items WHERE id=?", (iid,)).fetchone()
+        if not r:
+            raise HTTPException(404)
+        text = (h.text if h.text is not None else r["text"]).strip()[:300]
+        try:
+            day = datetime.fromisoformat((h.day or r["day"])[:10]).date().isoformat()
+        except ValueError:
+            raise HTTPException(400, "Please give a valid date.")
+        if not text:
+            raise HTTPException(400, "The task can't be empty.")
+        c.execute("UPDATE plan_items SET text=?, day=? WHERE id=?", (text, day, iid))
+    return {"ok": True}
+
+
+class PointsIn(BaseModel):
+    section: str
+    day: Optional[str] = None
+    items: list[str]
+
+
+@app.get("/api/points")
+def list_points():
+    with db() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM points ORDER BY day, id")]
+
+
+@app.post("/api/projects/{pid}/points")
+def add_points(pid: int, h: PointsIn):
+    section = h.section.strip()[:60] or "Notes"
+    try:
+        day = datetime.fromisoformat((h.day or "")[:10]).date().isoformat()
+    except ValueError:
+        day = datetime.now().date().isoformat()
+    rows = [(pid, section, day, t.strip()[:500], datetime.now().isoformat(timespec="minutes"))
+            for t in h.items[:300] if t.strip()]
+    if not rows:
+        raise HTTPException(400, "Add at least one point.")
+    with db() as c:
+        if not c.execute("SELECT 1 FROM projects WHERE id=?", (pid,)).fetchone():
+            raise HTTPException(404)
+        c.executemany("INSERT INTO points(project_id,section,day,text,created) VALUES(?,?,?,?,?)", rows)
+    return {"added": len(rows)}
+
+
+@app.post("/api/points/{iid}/toggle")
+def toggle_point(iid: int):
+    with db() as c:
+        c.execute("UPDATE points SET done=1-done, done_on=CASE WHEN done=0 THEN ? ELSE NULL END WHERE id=?",
+                  (datetime.now().isoformat(timespec="minutes"), iid))
+    return {"ok": True}
+
+
+@app.delete("/api/points/{iid}")
+def delete_point(iid: int):
+    with db() as c:
+        c.execute("DELETE FROM points WHERE id=?", (iid,))
+    return {"ok": True}
+
+
+class ParseIn(BaseModel):
+    mode: str  # plan, project, points
+    text: str
+    project_id: Optional[int] = None
+    day1: Optional[str] = None
+    wk: bool = False
+    spread: bool = False
+
+
+@app.post("/api/parse")
+def parse_text(h: ParseIn):
+    """Turns what was said (as text) into a preview. Nothing is saved here."""
+    today = datetime.now().date()
+    with db() as c:
+        projs = [dict(r) for r in c.execute("SELECT id,name,due,status FROM projects")]
+        known = ([r[0] for r in c.execute("SELECT DISTINCT section FROM points WHERE project_id=?", (h.project_id,))]
+                 if h.project_id else [])
+    low = h.text.lower()
+    guess = max((p for p in projs if len(p["name"]) >= 3 and p["name"].lower() in low),
+                key=lambda p: len(p["name"]), default=None)
+    if h.mode == "project":
+        return voice.parse_project(h.text, today)
+    if h.mode == "points":
+        return {**voice.parse_points(h.text, known), "project_guess": guess["id"] if guess else None}
+    try:
+        day1 = datetime.fromisoformat(h.day1[:10]).date() if h.day1 else today
+    except ValueError:
+        day1 = today
+    sel = next((p for p in projs if p["id"] == h.project_id), guess)
+    end = datetime.fromisoformat(sel["due"][:10]).date() if sel and sel["due"] else None
+    text = h.text
+    if guess:  # "For Acme invalidity: today search..." -> the project name is not part of the task
+        text = re.sub(r"^\s*(?:for\s+)?" + re.escape(guess["name"]) + r"\s*[:,\-]\s*", "", text, flags=re.I)
+    return {"items": voice.parse_plan(text, today, day1, h.wk, h.spread, end),
+            "project_guess": guess["id"] if guess else None}
+
+
+def speech_files():
+    """The offline speech engine (whisper-cli.exe) and model (ggml-*.bin), if you have put them in the speech folder."""
+    d = DATA / "speech"
+    if not d.exists():
+        return None, None
+    exe = next((p for n in ("whisper-cli.exe", "whisper-cli", "main.exe") for p in d.rglob(n)), None)
+    models = sorted(d.rglob("ggml-*.bin"), key=lambda p: p.stat().st_size, reverse=True)
+    return exe, (models[0] if models else None)
+
+
+@app.get("/api/speech/status")
+def speech_status():
+    exe, model = speech_files()
+    return {"ready": bool(exe and model), "engine": exe.name if exe else None, "model": model.name if model else None}
+
+
+PROMPT = ("Daily work plan. Aaj search karna hai, kal review. Day 1, day 2. Project, client, senior analyst, "
+          "analyst, update, call, review pointers.")
+
+
+def run_whisper(exe, model, wav, lang):
+    cmd = [str(exe), "-m", str(model), "-f", wav, "-nt", "-np", "-t", str(min(8, os.cpu_count() or 4)),
+           "--prompt", PROMPT] + (["-l", lang] if lang in ("en", "hi") else ["-l", "auto"])
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800,
+                       stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or "")[-300:])
+    text = re.sub(r"\[[A-Z_ ]+\]", " ", r.stdout or "")  # [BLANK_AUDIO] and similar
+    return re.sub(r"\s+", " ", text).strip()
+
+
+@app.post("/api/transcribe")
+async def transcribe(request: Request, lang: str = "auto"):
+    """Audio (16 kHz WAV) in, text out. The audio is processed on this PC and deleted straight away."""
+    exe, model = speech_files()
+    if not (exe and model):
+        raise HTTPException(501, "The offline speech engine is not installed yet. Type or paste your text instead.")
+    body = await request.body()
+    if len(body) > 90_000_000 or len(body) < 1000:
+        raise HTTPException(400, "The recording is empty or too long.")
+    fd, path = tempfile.mkstemp(suffix=".wav")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(body)
+        text = await run_in_threadpool(run_whisper, exe, model, path, lang)
+    except RuntimeError as e:
+        raise HTTPException(500, f"The speech engine stopped: {e}")
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    return {"text": text}
+
+
 class ItemIn(BaseModel):
     kind: str  # "update" or "call"
     index: int
@@ -581,82 +740,9 @@ def delete_project(pid: int):
     with db() as c:  # tasks are kept, just unlinked
         c.execute("UPDATE tasks SET project_id=NULL WHERE project_id=?", (pid,))
         c.execute("DELETE FROM plan_items WHERE project_id=?", (pid,))
+        c.execute("DELETE FROM points WHERE project_id=?", (pid,))
         c.execute("DELETE FROM projects WHERE id=?", (pid,))
     return {"ok": True}
-
-
-# ---------- Voice input (offline Whisper, runs only on this PC) ----------
-VOICE_DIR = DATA / "models" / "small"
-VOICE_REPO = "Systran/faster-whisper-small"
-VOICE_PROMPT = ("Project name, client, due date kal, parso, shaam 5 baje, priority high, "
-                "reminder 1 hour, notes, senior analyst, task.")
-_vm = {"model": None, "busy": False, "error": ""}
-_vlock = threading.Lock()
-
-
-def voice_ready():
-    return (VOICE_DIR / "ready.txt").exists() and (VOICE_DIR / "model.bin").exists()
-
-
-def _download():
-    try:
-        from huggingface_hub import snapshot_download
-        VOICE_DIR.mkdir(parents=True, exist_ok=True)
-        snapshot_download(VOICE_REPO, local_dir=str(VOICE_DIR))
-        (VOICE_DIR / "ready.txt").write_text("ok")
-        _vm["error"] = ""
-    except Exception as e:
-        _vm["error"] = str(e)[:300]
-    finally:
-        _vm["busy"] = False
-
-
-def transcribe(data):
-    import numpy as np
-    audio = np.frombuffer(data[: len(data) // 4 * 4], dtype=np.float32)
-    with _vlock:
-        if _vm["model"] is None:
-            from faster_whisper import WhisperModel
-            _vm["model"] = WhisperModel(str(VOICE_DIR), device="cpu", compute_type="int8")
-        segs, info = _vm["model"].transcribe(
-            audio, beam_size=5, vad_filter=True, initial_prompt=VOICE_PROMPT,
-            vad_parameters={"min_silence_duration_ms": 1500},
-            condition_on_previous_text=False)
-        text = " ".join(s.text.strip() for s in segs).strip()
-    return {"text": text, "language": info.language}
-
-
-@app.get("/voice.js")
-def voice_js():
-    return FileResponse(BASE / "voice.js", media_type="application/javascript")
-
-
-@app.get("/api/voice/status")
-def voice_status():
-    return {"ready": voice_ready(), "downloading": _vm["busy"], "error": _vm["error"]}
-
-
-@app.post("/api/voice/download")
-def voice_download():
-    if not voice_ready() and not _vm["busy"]:
-        _vm["busy"], _vm["error"] = True, ""
-        threading.Thread(target=_download, daemon=True).start()
-    return voice_status()
-
-
-@app.post("/api/voice")
-async def voice(request: Request):
-    if not voice_ready():
-        raise HTTPException(409, "model_missing")
-    data = await request.body()
-    if len(data) < 1000:
-        raise HTTPException(400, "Recording bahut chhoti hai. Dobara bolo.")
-    if len(data) > 60_000_000:
-        raise HTTPException(400, "Recording bahut lambi hai. Chhote hisson mein bolo.")
-    try:
-        return await run_in_threadpool(transcribe, data)
-    except Exception as e:
-        raise HTTPException(500, "Voice error: " + str(e)[:200])
 
 
 if __name__ == "__main__":
