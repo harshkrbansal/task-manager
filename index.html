@@ -104,6 +104,13 @@ dialog input[type=number]{width:100%;padding:7px 9px;border:1px solid var(--line
 .pi2{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .pi2 .pi{flex:1;min-width:180px}
 .pi2 .ghost{font-size:12px;padding:2px 6px}
+#cpdlg{width:min(700px,95vw);max-height:94vh;overflow:auto}
+#ptdlg,#pedlg{width:min(520px,94vw)}
+.rec{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.rec .dot{width:10px;height:10px;border-radius:50%;background:var(--high);display:none}
+.rec.on .dot{display:inline-block}
+.ok{color:var(--low);font-size:12px;font-weight:400}
+#cp-prev{margin-top:12px;padding-top:6px;border-top:1px solid var(--line)}
 #dbody h2{margin:0 0 6px;font-size:19px}
 .dr{display:grid;grid-template-columns:90px 1fr;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
 .dr>span{color:var(--muted)}.dr div{white-space:pre-wrap;word-break:break-word}
@@ -117,6 +124,7 @@ dialog input[type=number]{width:100%;padding:7px 9px;border:1px solid var(--line
   <header>
     <h1>My Tasks</h1>
     <button id="theme" title="Switch light/dark">Theme</button>
+    <button id="speak">Speak</button>
     <button id="addp">New project</button>
     <button class="primary" id="add">New task</button>
   </header>
@@ -131,7 +139,6 @@ dialog input[type=number]{width:100%;padding:7px 9px;border:1px solid var(--line
 <dialog id="dlg">
   <form method="dialog" id="form" autocomplete="off">
     <h2 id="dt" style="margin:0 0 4px;font-size:18px">New task</h2>
-    <div class="voice" data-kind="task"></div>
     <label for="f-title">Title</label>
     <input type="text" id="f-title" required>
     <div class="row">
@@ -158,6 +165,57 @@ dialog input[type=number]{width:100%;padding:7px 9px;border:1px solid var(--line
 </dialog>
 
 <dialog id="ddlg"><div id="dbody"></div></dialog>
+
+<dialog id="cpdlg">
+  <div id="cpbody">
+    <h2 style="margin:0 0 4px;font-size:18px">Speak or paste your plan</h2>
+    <div class="hint" id="cp-engine"></div>
+    <label>What are you adding?</label>
+    <div class="chips" id="cp-modes">
+      <label><input type="radio" name="cp-mode" value="plan" checked> Daily plan</label>
+      <label><input type="radio" name="cp-mode" value="project"> New project</label>
+      <label><input type="radio" name="cp-mode" value="points"> Review points</label>
+    </div>
+    <div id="cp-projrow"><label for="cp-proj">Project</label><select id="cp-proj"></select></div>
+    <div class="row">
+      <div id="cp-d1row"><label for="cp-day1">Day 1 is</label><input type="date" id="cp-day1"></div>
+      <div><label for="cp-lang">Speech language</label><select id="cp-lang"><option value="auto">Auto</option><option value="en">English</option><option value="hi">Hindi</option></select></div>
+    </div>
+    <label class="chk" id="cp-wkl"><input type="checkbox" id="cp-wk"> Day numbers skip Saturday and Sunday</label>
+    <label class="chk" id="cp-spl"><input type="checkbox" id="cp-spread"> Spread tasks I gave no day for across the project days</label>
+    <div class="rec" id="cp-rec-row">
+      <button type="button" id="cp-rec">Record</button>
+      <button type="button" id="cp-pause" disabled>Pause</button>
+      <button type="button" class="primary" id="cp-send" disabled>Send</button>
+      <span class="dot"></span><span class="hint" id="cp-status"></span>
+    </div>
+    <label for="cp-text">What you said (edit it, or just type or paste instead)</label>
+    <textarea id="cp-text" rows="5"></textarea>
+    <button type="button" class="primary" id="cp-org" style="margin-top:8px">Organize</button>
+    <div id="cp-prev"></div>
+    <div class="foot"><button type="button" id="cp-cancel">Close</button><button class="primary" type="button" id="cp-save" disabled>Save</button></div>
+  </div>
+</dialog>
+
+<dialog id="pedlg">
+  <form method="dialog" id="peform">
+    <h2 style="margin:0 0 4px;font-size:18px">Edit plan item</h2>
+    <label for="pe-text">Task</label><input type="text" id="pe-text" required>
+    <label for="pe-day">Day</label><input type="date" id="pe-day" required>
+    <div class="foot"><button type="button" id="pe-cancel">Cancel</button><button class="primary" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="ptdlg">
+  <form method="dialog" id="ptform">
+    <h2 style="margin:0 0 4px;font-size:18px">Add review points</h2>
+    <label for="pt-sec">Section</label><input type="text" id="pt-sec" list="secnames" required placeholder="e.g. Review pointers, Mentee feedback" autocomplete="off">
+    <label for="pt-day">Date</label><input type="date" id="pt-day" required>
+    <label for="pt-text">Points (one per line)</label><textarea id="pt-text" rows="5" required></textarea>
+    <div class="foot"><button type="button" id="pt-cancel">Cancel</button><button class="primary" type="submit">Save points</button></div>
+  </form>
+</dialog>
+<datalist id="secnames"></datalist>
 
 <dialog id="pldlg">
   <form method="dialog" id="plform">
@@ -189,7 +247,6 @@ dialog input[type=number]{width:100%;padding:7px 9px;border:1px solid var(--line
 <dialog id="pdlg">
   <form method="dialog" id="pform" autocomplete="off">
     <h2 id="pdt" style="margin:0 0 4px;font-size:18px">New project</h2>
-    <div class="voice" data-kind="project"></div>
     <label for="p-name">Project name</label>
     <input type="text" id="p-name" required>
     <label for="p-client">Client</label>
@@ -228,11 +285,11 @@ dialog input[type=number]{width:100%;padding:7px 9px;border:1px solid var(--line
 <script>
 const OFFS=[[0,'At due time'],[15,'15 min'],[30,'30 min'],[60,'1 hour'],[120,'2 hours'],[1440,'1 day'],[2880,'2 days']];
 const TABS=[['dash','Dashboard'],['projects','Projects'],['team','Team'],['today','Today'],['overdue','Overdue'],['upcoming','Upcoming'],['all','All open'],['done','Done']];
-let tasks=[],projects=[],plan=[],view='dash',editing=null,pf=null,pedit=null;
+let tasks=[],projects=[],plan=[],points=[],view='dash',editing=null,pf=null,pedit=null;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function api(p,m='GET',b){const r=await fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});return r.json()}
-async function load(){[tasks,projects,plan]=await Promise.all([api('tasks'),api('projects'),api('plan')]);if(!Array.isArray(plan))plan=[];render();if($('#ddlg').open&&cur)(cur.k==='t'?showT(cur.id,back):cur.k==='g'?showPerson(cur.id):showP(cur.id,backP))}
+async function load(){[tasks,projects,plan,points]=await Promise.all([api('tasks'),api('projects'),api('plan'),api('points')]);if(!Array.isArray(plan))plan=[];if(!Array.isArray(points))points=[];render();if($('#ddlg').open&&cur)(cur.k==='t'?showT(cur.id,back):cur.k==='g'?showPerson(cur.id):showP(cur.id,backP))}
 const fmt=d=>new Date(d).toLocaleString([],{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const lbl=o=>(OFFS.find(x=>x[0]===o)||[0,o+' min'])[1];
 const pname=id=>(projects.find(p=>p.id==id)||{}).name||'';
@@ -371,7 +428,11 @@ function showP(id,fp){
   const ts=tasks.filter(t=>t.project_id===p.id),op=ts.filter(t=>!t.done).sort(byDue),dn=ts.length-op.length,pct=ts.length?Math.round(100*dn/ts.length):0;
   const pg=prog(p,ts);
   const pi=plan.filter(i=>i.project_id===p.id),pdn=pi.filter(i=>i.done).length,byDay={};pi.forEach(i=>(byDay[i.day]=byDay[i.day]||[]).push(i));
-  const planHtml=Object.keys(byDay).sort().map(day=>`<div class="day">${fmtDay(day)}${day===todayStr()?' (today)':''}</div>`+byDay[day].map(i=>`<div class="pi2"><label class="pi"><input type="checkbox" data-plan="${i.id}" ${i.done?'checked':''}> <span class="${i.done?'dn':''}">${esc(i.text)}</span></label>${i.carried>0&&!i.done?`<span class="hint">carried over from ${fmtD(i.orig_day)}</span>`:''}<button class="ghost" data-pdel="${i.id}">Remove</button></div>`).join('')).join('');
+  const pts=points.filter(i=>i.project_id===p.id),secs=[...new Set(pts.map(i=>i.section))];
+  const ptHtml=secs.map(sec=>{const a=pts.filter(i=>i.section===sec),days={};a.forEach(i=>(days[i.day]=days[i.day]||[]).push(i));
+    return `<div class="day"><b>${esc(sec)}</b> <span class="hint">${a.filter(i=>!i.done).length} open</span> <button class="ghost lnk" data-ptadd="${p.id}" data-sec="${esc(sec)}">+ Add points</button></div>`
+      +Object.keys(days).sort().reverse().map(d=>`<div class="hint">${fmtDay(d)}</div>`+days[d].map(i=>`<div class="pi2"><label class="pi"><input type="checkbox" data-pt="${i.id}" ${i.done?'checked':''}> <span class="${i.done?'dn':''}">${esc(i.text)}</span></label><button class="ghost" data-pttask="${i.id}" title="Creates a task and ticks this point">Make task</button><button class="ghost" data-ptdel="${i.id}">Remove</button></div>`).join('')).join('')}).join('');
+  const planHtml=Object.keys(byDay).sort().map(day=>`<div class="day">${fmtDay(day)}${day===todayStr()?' (today)':''}</div>`+byDay[day].map(i=>`<div class="pi2"><label class="pi"><input type="checkbox" data-plan="${i.id}" ${i.done?'checked':''}> <span class="${i.done?'dn':''}">${esc(i.text)}</span></label>${i.carried>0&&!i.done?`<span class="hint">carried over from ${fmtD(i.orig_day)}</span>`:''}<button class="ghost" data-planedit="${i.id}">Edit</button><button class="ghost" data-pdel="${i.id}">Remove</button></div>`).join('')).join('');
   const lst=a=>a.filter(e=>e.when).sort((x,y)=>x.when<y.when?-1:1).map(e=>`${fmt(e.when)}${e.label?' - '+esc(e.label):''}`).join('<br>');
   $('#dbody').innerHTML=`${backP?`<button class="ghost lnk" data-person-back="${esc(backP)}">Back to ${esc(pn(backP))}</button>`:''}
     <h2>${esc(p.name)}</h2><span class="pill">${p.status}</span>
@@ -381,6 +442,7 @@ function showP(id,fp){
     ${row('Reminders',p.reminders&&p.reminders.length?p.reminders.map(lbl).join(', '):'')}
     ${row('Extra details',esc(p.extra))}${row('Notes',esc(p.notes))}${row('Completed',p.completed_on?fmtD(p.completed_on):'')}${p.status==='Completed'?row('Client feedback',p.feedback?esc(p.feedback)+(p.feedback_on?`<br><span class="hint">Received ${fmtD(p.feedback_on)}</span>`:''):'<span class="late">Not received yet</span><br><span class="hint">You get a reminder every 5 days until you add it.</span>'):''}${row('History',holdLog(p))}
     <div class="bar2 ${p.status==='On Hold'?'hold':''}"><i style="width:${pg.pct}%"></i></div><div class="meta"><span>${pg.pct}% - ${pg.label}</span><span>${dn} of ${ts.length} tasks done</span></div>
+    <h2 class="sec">Review points and notes <small>${pts.length?pts.filter(i=>!i.done).length+' open':'none yet'}</small> <button class="ghost lnk" data-ptadd="${p.id}" data-sec="">+ New section</button></h2>${ptHtml}
     <h2 class="sec">Project plan <small>${pi.length?pdn+' of '+pi.length+' done':'none yet'}</small> <button class="ghost lnk" data-planadd="${p.id}">${pi.length?'Add to plan':'Plan the days'}</button></h2>${planHtml}
     <h2 class="sec">Open tasks <small>${op.length}</small></h2>
     ${op.length?op.map(t=>`<button class="ghost rt" data-topen="${t.id}"><span>${esc(t.title)}</span><small class="${isOver(t)?'late':''}">${t.due?fmt(t.due):'No date'}</small></button>`).join(''):'<div class="empty" style="padding:12px 0">No open tasks.</div>'}
@@ -403,6 +465,139 @@ function showPerson(key){
 const items=(p,kind)=>(p[kind==='update'?'updates':'calls']||[]).map((e,i)=>{
   const st=e.status||'pending',b=(s,n)=>`<button class="ghost" data-it="${p.id}|${kind}|${i}|${s}">${n}</button>`;
   return `<div class="it ${st!=='pending'?'dim':''}"><span>${fmt(e.when)}${e.label?' - '+esc(e.label):''}</span>${st!=='pending'?`<span class="pill">${st==='done'?'Done':'Not needed'}</span>`:''}${st==='pending'?b('done','Done')+b('skipped','Not needed'):b('pending','Undo')}</div>`}).join('');
+const fmtSec=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+function encodeWav(f,rate){
+  const b=new ArrayBuffer(44+f.length*2),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');v.setUint32(4,36+f.length*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,f.length*2,true);
+  for(let i=0;i<f.length;i++){const s=Math.max(-1,Math.min(1,f[i]));v.setInt16(44+i*2,s<0?s*0x8000:s*0x7fff,true)}
+  return b;
+}
+async function toWav(blob){
+  const ac=new (window.AudioContext||window.webkitAudioContext)(),dec=await ac.decodeAudioData(await blob.arrayBuffer());ac.close();
+  const oc=new OfflineAudioContext(1,Math.max(1,Math.ceil(dec.duration*16000)),16000),src=oc.createBufferSource();
+  src.buffer=dec;src.connect(oc.destination);src.start();
+  return encodeWav((await oc.startRendering()).getChannelData(0),16000);
+}
+let mr=null,chunks=[],mstream=null,rtimer=null,rsecs=0,cpData=null,speechOk=false;
+const cpMode=()=>document.querySelector('input[name=cp-mode]:checked').value;
+const cpst=t=>$('#cp-status').textContent=t;
+const collectDays=root=>[...document.querySelectorAll(root+' textarea[data-day]')].flatMap(t=>t.value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>({day:t.dataset.day,text:x})));
+function cpModeUI(){
+  const m=cpMode();$('#cp-projrow').style.display=m==='project'?'none':'';
+  $('#cp-d1row').style.display=m==='plan'?'':'none';$('#cp-wkl').style.display=m==='plan'?'':'none';$('#cp-spl').style.display=m==='plan'?'':'none';
+  $('#cp-prev').innerHTML='';$('#cp-save').disabled=true;cpData=null;
+}
+async function openCap(){
+  $('#cp-proj').innerHTML='<option value="">Choose the project</option>'+projects.filter(p=>p.status!=='Completed').map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
+  $('#cp-day1').value=todayStr();$('#cp-text').value='';cpst('');
+  try{$('#cp-lang').value=localStorage.getItem('cplang')||'auto'}catch(e){}
+  document.querySelector('input[name=cp-mode][value=plan]').checked=true;cpModeUI();
+  const s=await api('speech/status');speechOk=!!(s&&s.ready);
+  $('#cp-rec').disabled=!speechOk;$('#cp-pause').disabled=true;$('#cp-send').disabled=true;
+  $('#cp-engine').textContent=speechOk?'Offline speech engine ready. Press Record, speak as much as you like (pauses are fine), then Send.':'The offline speech engine is not installed yet (see README), so type or paste your text below. Everything else works the same.';
+  $('#cpdlg').showModal();
+}
+function recAbort(){if(mr&&mr.state!=='inactive')try{mr.stop()}catch(e){}mr=null;clearInterval(rtimer);if(mstream)mstream.getTracks().forEach(t=>t.stop());$('#cp-rec-row').classList.remove('on')}
+async function recStart(){
+  try{mstream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){cpst('The microphone is not available. Allow it in the browser, or type instead.');return}
+  chunks=[];mr=new MediaRecorder(mstream);mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};mr.start(1000);
+  rsecs=0;rtimer=setInterval(()=>{if(mr&&mr.state==='recording'){rsecs++;cpst('Recording '+fmtSec(rsecs))}},1000);cpst('Recording 0:00');
+  $('#cp-rec-row').classList.add('on');$('#cp-rec').disabled=true;$('#cp-pause').disabled=false;$('#cp-send').disabled=false;$('#cp-pause').textContent='Pause';
+}
+function recPause(){
+  if(!mr)return;
+  if(mr.state==='recording'){mr.pause();$('#cp-pause').textContent='Resume';cpst('Paused at '+fmtSec(rsecs)+'. Take your time, then press Resume.');$('#cp-rec-row').classList.remove('on')}
+  else if(mr.state==='paused'){mr.resume();$('#cp-pause').textContent='Pause';$('#cp-rec-row').classList.add('on')}
+}
+async function recSend(){
+  if(!mr)return;const m=mr;mr=null;clearInterval(rtimer);
+  await new Promise(res=>{m.onstop=res;m.state!=='inactive'?m.stop():res()});
+  mstream.getTracks().forEach(t=>t.stop());$('#cp-rec-row').classList.remove('on');
+  $('#cp-rec').disabled=true;$('#cp-pause').disabled=true;$('#cp-send').disabled=true;cpst('Turning your speech into text...');
+  try{
+    const wav=await toWav(new Blob(chunks,{type:m.mimeType||'audio/webm'})),lang=$('#cp-lang').value;
+    try{localStorage.setItem('cplang',lang)}catch(e){}
+    const r=await fetch('/api/transcribe?lang='+lang,{method:'POST',headers:{'Content-Type':'audio/wav'},body:wav}),j=await r.json();
+    if(!r.ok)throw new Error(j.detail||'could not turn the speech into text');
+    $('#cp-text').value=($('#cp-text').value.trim()?$('#cp-text').value.trim()+' ':'')+j.text;cpst('Done. Check the text and the organized result below.');
+    await organize();
+  }catch(e){cpst('Problem: '+e.message+' You can type or paste instead.')}
+  chunks=[];$('#cp-rec').disabled=!speechOk;
+}
+const dayBoxes=items=>{const g={};items.forEach(i=>(g[i.day]=g[i.day]||[]).push(i.text));
+  return Object.keys(g).sort().map(d=>`<div><label>${fmtDay(d)}${d===todayStr()?' (today)':''}</label><textarea rows="${Math.max(2,g[d].length)}" data-day="${d}">${esc(g[d].join('\n'))}</textarea></div>`).join('')
+   +`<div class="row"><div><label for="cp-addday">Add another day</label><input type="date" id="cp-addday"></div><div style="align-self:end"><button type="button" id="cp-addbtn">Add day</button></div></div>`};
+function renderPrev(m,r){
+  const f=n=>r.found&&r.found.includes(n)?' <span class="ok">understood</span>':'';
+  if(m==='plan')$('#cp-prev').innerHTML=`<div class="hint">One line = one task. Tasks for today go straight into Today's work. Fix anything below before saving.</div>${r.items.length?dayBoxes(r.items):'<div class="empty">No tasks found. Add a day below, or check what you said.</div>'+dayBoxes([])}`;
+  else if(m==='points')$('#cp-prev').innerHTML=`<div class="hint">Each line becomes one point you can tick off later.</div><label for="pv-sec">Section name</label><input type="text" id="pv-sec" list="secnames" value="${esc(r.section)}"><label for="pv-pday">Date</label><input type="date" id="pv-pday" value="${todayStr()}"><label for="pv-pts">Points (one per line)</label><textarea id="pv-pts" rows="${Math.max(3,r.points.length+1)}">${esc(r.points.join('\n'))}</textarea>`;
+  else{const p=r.project;$('#cp-prev').innerHTML=`<div class="hint">Check each field. Only the name is required.</div>
+    <label for="pv-name">Project name${f('name')}</label><input type="text" id="pv-name" value="${esc(p.name)}">
+    <div class="row"><div><label for="pv-client">Client${f('client')}</label><input type="text" id="pv-client" value="${esc(p.client)}"></div><div><label for="pv-senior">Senior analyst${f('senior')}</label><input type="text" id="pv-senior" value="${esc(p.senior)}"></div></div>
+    <div class="row"><div><label for="pv-analyst">Analyst / mentee${f('analyst')}</label><input type="text" id="pv-analyst" value="${esc(p.analyst)}"></div><div></div></div>
+    <div class="row"><div><label for="pv-start">Start date${f('start_date')}</label><input type="date" id="pv-start" value="${p.start_date||''}"></div><div><label for="pv-due">Due date${f('due')}</label><input type="date" id="pv-due" value="${p.due||''}"></div></div>
+    <label>Update dates${f('updates')}</label><div id="pv-updates">${p.updates.map(e=>dynRow(e,'Label')).join('')}</div><button type="button" class="ghost lnk" id="pv-addu">+ Add update date</button>
+    <label>Calls${f('calls')}</label><div id="pv-calls">${p.calls.map(e=>dynRow(e,'Label')).join('')}</div><button type="button" class="ghost lnk" id="pv-addc">+ Add call</button>
+    <label>Plan by day (one task per line)</label>${dayBoxes(r.items)}
+    <label for="pv-notes">Notes (what I could not place)</label><textarea id="pv-notes" rows="2">${esc((r.notes||[]).join('\n'))}</textarea>`}
+}
+async function organize(){
+  const mode=cpMode(),text=$('#cp-text').value.trim();
+  if(!text){cpst('Nothing to organize yet. Record, type or paste first.');return}
+  const r=await api('parse','POST',{mode,text,project_id:+$('#cp-proj').value||null,day1:$('#cp-day1').value||null,wk:$('#cp-wk').checked,spread:$('#cp-spread').checked});
+  if(!r||r.detail){cpst('Could not read that text.');return}
+  cpData=r;if(mode!=='project'&&r.project_guess&&!$('#cp-proj').value)$('#cp-proj').value=r.project_guess;
+  renderPrev(mode,r);$('#cp-save').disabled=false;
+}
+async function cpSave(){
+  const m=cpMode(),pid=+$('#cp-proj').value;
+  if(m==='project'){
+    const name=$('#pv-name').value.trim();if(!name){alert('Please give the project a name.');return}
+    const r=await api('projects','POST',{name,client:$('#pv-client').value,senior:$('#pv-senior').value,analyst:$('#pv-analyst').value,start_date:$('#pv-start').value||null,due:$('#pv-due').value||null,
+      updates:dynRead('pv-updates'),calls:dynRead('pv-calls'),notes:$('#pv-notes').value,reminders:[1440,120]});
+    if(!r||!r.id){alert('Could not save the project.');return}
+    const items=collectDays('#cp-prev');if(items.length)await api(`projects/${r.id}/plan`,'POST',{items});
+    $('#cpdlg').close();await load();view='projects';render();showP(r.id);return;
+  }
+  if(!pid){alert('Choose the project first.');return}
+  if(m==='plan'){
+    const items=collectDays('#cp-prev');if(!items.length){alert('There are no tasks to save.');return}
+    const r=await api(`projects/${pid}/plan`,'POST',{items});if(r.detail){alert(typeof r.detail==='string'?r.detail:'Could not save the plan.');return}
+    $('#cpdlg').close();view='dash';await load();return;
+  }
+  const lines=$('#pv-pts').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!lines.length){alert('There are no points to save.');return}
+  const r=await api(`projects/${pid}/points`,'POST',{section:$('#pv-sec').value||'Notes',day:$('#pv-pday').value,items:lines});
+  if(r.detail){alert(typeof r.detail==='string'?r.detail:'Could not save the points.');return}
+  $('#cpdlg').close();await load();showP(pid);
+}
+$('#speak').onclick=openCap;
+$('#cp-modes').onchange=cpModeUI;
+$('#cp-proj').onchange=()=>{const id=+$('#cp-proj').value;$('#secnames').innerHTML=[...new Set(points.filter(i=>i.project_id===id).map(i=>i.section))].map(n=>`<option value="${esc(n)}">`).join('')};
+$('#cp-rec').onclick=recStart;$('#cp-pause').onclick=recPause;$('#cp-send').onclick=recSend;$('#cp-org').onclick=organize;$('#cp-save').onclick=cpSave;
+$('#cp-cancel').onclick=()=>{recAbort();$('#cpdlg').close()};
+$('#cp-prev').onclick=e=>{
+  const t=e.target.id;
+  if(t==='cp-addbtn'){const d=$('#cp-addday').value;if(d&&!$('#cp-prev textarea[data-day="'+d+'"]'))e.target.closest('.row').insertAdjacentHTML('beforebegin',`<div><label>${fmtDay(d)}</label><textarea rows="2" data-day="${d}"></textarea></div>`)}
+  if(t==='pv-addu')$('#pv-updates').insertAdjacentHTML('beforeend',dynRow(null,'Label'));
+  if(t==='pv-addc')$('#pv-calls').insertAdjacentHTML('beforeend',dynRow(null,'Label'));
+};
+let peid=null,ptpid=null;
+function openPE(id){const i=plan.find(x=>x.id==id);if(!i)return;peid=id;$('#pe-text').value=i.text;$('#pe-day').value=i.day;$('#ddlg').close();$('#pedlg').showModal()}
+$('#pe-cancel').onclick=()=>$('#pedlg').close();
+$('#peform').onsubmit=async e=>{e.preventDefault();
+  const r=await api('plan/'+peid,'PUT',{text:$('#pe-text').value,day:$('#pe-day').value});
+  if(r.detail){alert(typeof r.detail==='string'?r.detail:'Could not save.');return}
+  const pid=(plan.find(x=>x.id==peid)||{}).project_id;$('#pedlg').close();await load();if(pid)showP(pid)};
+function openPT(pid,sec){ptpid=pid;$('#pt-sec').value=sec||'';$('#pt-day').value=todayStr();$('#pt-text').value='';
+  $('#secnames').innerHTML=[...new Set(points.filter(i=>i.project_id===pid).map(i=>i.section))].map(n=>`<option value="${esc(n)}">`).join('');
+  $('#ddlg').close();$('#ptdlg').showModal();$('#pt-sec').focus()}
+$('#pt-cancel').onclick=()=>$('#ptdlg').close();
+$('#ptform').onsubmit=async e=>{e.preventDefault();
+  const items=$('#pt-text').value.split('\n').map(x=>x.trim()).filter(Boolean);
+  const r=await api(`projects/${ptpid}/points`,'POST',{section:$('#pt-sec').value,day:$('#pt-day').value,items});
+  if(r.detail){alert(typeof r.detail==='string'?r.detail:'Could not save.');return}
+  $('#ptdlg').close();await load();showP(ptpid)};
 let plid=null;
 function makeDays(){
   const st=$('#pl-start').value;if(!st)return;
@@ -518,6 +713,10 @@ document.addEventListener('click',async e=>{
   if(d.it){const [pid,kind,i,st]=d.it.split('|');await api(`projects/${pid}/item`,'POST',{kind,index:+i,status:st});load()}
   if(d.pp){await api(`tasks/${d.pp}/postpone`,'POST',{days:+d.days});load()}
   if(d.ppc){const v=$('#pp-custom').value;if(v){await api(`tasks/${d.ppc}/postpone`,'POST',{due:v});load()}else alert('Pick a new date and time first.')}
+  if(d.planedit)openPE(+d.planedit);
+  if(d.ptadd)openPT(+d.ptadd,d.sec||'');
+  if(d.ptdel&&confirm('Remove this point?')){await api('points/'+d.ptdel,'DELETE');load()}
+  if(d.pttask){const i=points.find(x=>x.id==d.pttask);if(i){await api('tasks','POST',{title:i.text,project_id:i.project_id,priority:'Medium',reminders:[]});if(!i.done)await api('points/'+i.id+'/toggle','POST');load()}}
   if(d.planadd){$('#ddlg').close();openPlan(+d.planadd)}
   if(d.pdel&&confirm('Remove this plan item?')){await api('plan/'+d.pdel,'DELETE');load()}
   if(d.pfrom)showP(+d.pfrom,cur&&cur.k==='g'?cur.id:null);
@@ -538,6 +737,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('card')){e.preventDefault();e.target.click()}});
 document.addEventListener('change',async e=>{
   if(e.target.dataset.toggle){await api('tasks/'+e.target.dataset.toggle+'/toggle','POST');load()}
+  if(e.target.dataset.pt){await api('points/'+e.target.dataset.pt+'/toggle','POST');load()}
   if(e.target.dataset.plan){await api('plan/'+e.target.dataset.plan+'/toggle','POST');load()}
 });
 $('#q').oninput=()=>{if(['dash','projects','team'].includes(view)&&$('#q').value)view='all';render()};
@@ -546,6 +746,5 @@ setTheme(localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme:dark)
 $('#theme').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
 load();setInterval(load,60000);
 </script>
-<script src="/voice.js"></script>
 </body>
 </html>
